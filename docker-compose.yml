@@ -1,0 +1,29 @@
+services:
+  app:
+    build: .
+    image: short-term-trader:local
+    container_name: short-term-trader
+    ports:
+      - "8502:8501"
+    volumes:
+      - ./.streamlit:/app/.streamlit:ro
+      - ./data:/app/data
+    environment:
+      - STT_DATA_DIR=/app/data
+    restart: unless-stopped
+
+  api:
+    build: .
+    image: short-term-trader:local
+    container_name: short-term-trader-api
+    command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8503"]
+    ports:
+      - "8503:8503"
+    volumes:
+      - ./.streamlit:/app/.streamlit:ro
+      - ./data:/app/data
+    environment:
+      - STT_DATA_DIR=/app/data
+    restart: unless-stopped
+    depends_on:
+      - app
