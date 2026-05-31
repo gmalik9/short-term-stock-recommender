@@ -1,8 +1,14 @@
 # ⚡ Short-Term Trader
 
+🚀 **Live app:** https://short-term-stock.streamlit.app/
+📦 **Repo:** https://github.com/gmalik9/short-term-stock-recommender
+
 > ⚠️ **HIGH-RISK / EDUCATIONAL USE ONLY.** Day trading and short-term swing trading carry substantial risk of loss. Data here is delayed (~15 min via yfinance) — **not suitable for live trading**. Paper-trade first. Consult a licensed advisor before risking real money. The PDT rule restricts US cash accounts under $25k to 3 day-trades per 5 trading days.
 
-A Streamlit dashboard + REST API + MCP server for **short-term equity trading signals** (intraday day-trading and 1–10 day swing). Companion project to [`stock-recommender`](../stock-recommender/) (long-term value/growth screener).
+A Streamlit dashboard + REST API + MCP server for **short-term equity trading signals** (intraday day-trading and 1–10 day swing).
+
+> 📈 Looking for long-term value/growth picks instead? See the companion project:
+> **Long-Term Stock Recommender** — repo: https://github.com/gmalik9/long-term-stock-recommender · live: https://long-term-stock.streamlit.app/
 
 ## What it does
 - **11 scanners**: unusual volume, gappers, pre-market movers, RSI/MACD/Bollinger, ATR leaders, VWAP reclaim, news-sentiment spikes, earnings catalysts, options OI changes
