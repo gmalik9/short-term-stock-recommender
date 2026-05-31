@@ -87,15 +87,20 @@ Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and add keys
 
 ## Agent integration
 
-### REST API
+This project ships **two read-only agent surfaces** — a REST API and an MCP server — so LLM/algorithmic agents can pull signals, look up tickers, and stream trade ideas. **No order execution lives here:** if you want sandboxed paper-trading execution, point your agent at the companion long-term project's MCP (https://github.com/gmalik9/long-term-stock-recommender) which exposes Alpaca-paper `place_order` / `rebalance_*` tools.
+
+### REST API (FastAPI on :8503)
 ```bash
-curl http://localhost:8503/ideas?tier=A&mode=intraday
+curl http://localhost:8503/health
+curl "http://localhost:8503/ideas?tier=A&mode=intraday&limit=20"
 curl http://localhost:8503/lookup/AAPL
+curl http://localhost:8503/scanners/unusual_volume
 curl http://localhost:8503/market/status
 ```
-Interactive docs: <http://localhost:8503/docs>
+Interactive Swagger docs: <http://localhost:8503/docs>.
+Set `STT_API_KEY` in secrets and pass `-H "X-API-Key: ..."` to require auth.
 
-### MCP server (Claude Desktop)
+### MCP server (Claude Desktop / VS Code agents)
 Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 ```json
 {
@@ -107,9 +112,40 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
   }
 }
 ```
-Restart Claude Desktop, then ask: *"Use short-term-trader to show me today's A-tier trade ideas."*
+Or, without docker:
+```json
+{
+  "mcpServers": {
+    "short-term-trader": {
+      "command": "python",
+      "args": ["-m", "mcp_server.server"],
+      "cwd": "/absolute/path/to/short-term-trader",
+      "env": { "FINNHUB_API_KEY": "...", "TRADIER_TOKEN": "..." }
+    }
+  }
+}
+```
 
-See [AGENTS.md](AGENTS.md) for full agent integration guide.
+### Tool catalog
+| Tool / endpoint | Returns |
+|---|---|
+| `get_trade_ideas(tier, mode, limit)` | Ranked idea cards with entry/stop/target/size |
+| `lookup_ticker(symbol)` | Quote + indicators + recent news sentiment |
+| `run_scanner(name)` | One of 11 scanners (unusual_volume, gappers, rsi_oversold, …) |
+| `get_market_status()` | NYSE session, next open/close |
+| `get_options_chain(symbol, expiry)` | Tradier sandbox chain (if `TRADIER_TOKEN` set) |
+| `get_scan_history(limit)` | Recent scan-run audit rows |
+
+### Recommended autonomous-agent loop
+1. `get_market_status` — bail if market is closed (intraday mode) or in pre-market
+2. `get_trade_ideas(tier="A")` — get the highest-conviction shortlist
+3. For each idea: `lookup_ticker(symbol)` to confirm conditions are still live
+4. Present cards to the user (or hand off to an execution agent)
+5. If executing: call the **long-term project's MCP** `place_order` with the idea's entry + stop, **on a paper account**
+
+> ⚠️ **Why no execution here?** Short-term signal data in this project is delayed (~15 min via yfinance). Executing on stale data will lose money. The companion long-term MCP enforces an Alpaca **paper-only** boundary so an agent literally cannot route to a live account from it.
+
+See [AGENTS.md](AGENTS.md) for the full operating envelope, refusal semantics, and example prompts.
 
 ## Risk disclaimers
 - **Not investment advice.** This software is for educational and research purposes.
