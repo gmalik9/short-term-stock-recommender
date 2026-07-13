@@ -31,6 +31,30 @@ import streamlit as st
 _TIMEOUT = 6
 _PER_SOURCE_MAX = 15  # cap per source so no one source dominates
 
+# ---------- Per-source rate-limit cooldown ----------
+# When a keyed source returns 402/429/403 (quota exhausted / rate limited /
+# not-permitted), skip it for a while instead of hammering it every call. This
+# saves latency on the high-frequency agent ticks and respects free-tier limits.
+_COOLDOWN: dict[str, float] = {}
+_COOLDOWN_SECONDS = {
+    402: 6 * 3600,   # quota reached -> back off for the rest of the day-ish
+    429: 15 * 60,    # rate limited  -> short backoff
+    403: 24 * 3600,  # not permitted (e.g. paid-only) -> long backoff
+}
+_DEFAULT_COOLDOWN = 30 * 60
+
+
+def _in_cooldown(source: str) -> bool:
+    until = _COOLDOWN.get(source, 0.0)
+    return time.time() < until
+
+
+def _note_status(source: str, status_code: int) -> None:
+    """Record a throttling/permission status so the source is skipped for a bit."""
+    if status_code in (402, 429, 403):
+        secs = _COOLDOWN_SECONDS.get(status_code, _DEFAULT_COOLDOWN)
+        _COOLDOWN[source] = time.time() + secs
+
 
 def _get_secret(key: str) -> str:
     try:
@@ -252,7 +276,7 @@ def fetch_alpha_vantage(ticker: str, days: int = 7) -> list[dict]:
 
 def fetch_marketaux(ticker: str, days: int = 7) -> list[dict]:
     key = _get_secret("MARKETAUX_API_KEY")
-    if not key:
+    if not key or _in_cooldown("marketaux"):
         return []
     try:
         r = requests.get(
@@ -269,6 +293,7 @@ def fetch_marketaux(ticker: str, days: int = 7) -> list[dict]:
             },
             timeout=_TIMEOUT,
         )
+        _note_status("marketaux", r.status_code)
         data = r.json() if r.ok else {}
     except Exception:
         return []
@@ -288,7 +313,7 @@ def fetch_marketaux(ticker: str, days: int = 7) -> list[dict]:
 
 def fetch_newsapi(ticker: str, days: int = 7, company_name: str | None = None) -> list[dict]:
     key = _get_secret("NEWSAPI_KEY")
-    if not key:
+    if not key or _in_cooldown("newsapi"):
         return []
     q = f'"{ticker}"' if not company_name else f'"{company_name}" OR "{ticker}"'
     try:
@@ -304,6 +329,7 @@ def fetch_newsapi(ticker: str, days: int = 7, company_name: str | None = None) -
             },
             timeout=_TIMEOUT,
         )
+        _note_status("newsapi", r.status_code)
         data = r.json() if r.ok else {}
     except Exception:
         return []
@@ -323,7 +349,7 @@ def fetch_newsapi(ticker: str, days: int = 7, company_name: str | None = None) -
 
 def fetch_tiingo(ticker: str, days: int = 7) -> list[dict]:
     key = _get_secret("TIINGO_API_KEY")
-    if not key:
+    if not key or _in_cooldown("tiingo"):
         return []
     try:
         r = requests.get(
@@ -336,6 +362,7 @@ def fetch_tiingo(ticker: str, days: int = 7) -> list[dict]:
             },
             timeout=_TIMEOUT,
         )
+        _note_status("tiingo", r.status_code)
         items = r.json() if r.ok else []
     except Exception:
         return []
